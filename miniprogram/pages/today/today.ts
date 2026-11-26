@@ -30,6 +30,5 @@ Page({
         this._clockTimer = setTimeout(() => { this.renderToday(); this.scheduleClock(); }, 60000 - Date.now() % 60000 + 50);
     },
     toggleFinished() { this.setData({ showFinished: !this.data.showFinished }); },
-    grades() { wx.navigateTo({ url: '/pages/grades/grades' }); },
     schedule() { wx.switchTab({ url: '/pages/schedule/schedule' }); },
 });

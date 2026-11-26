@@ -8,11 +8,11 @@ import { energyTrend, trendStart, TrendRange } from '../../services/energy-trend
 Page({
     ...pageSharing('electricity'),
 
-    data: { logged: false, busy: false, collecting: false, autoEnabled: true, nextCollection: '', storageNotice: '', historyCount: 0, exporting: false, trendKind: 'lighting' as MeterKind, trendRange: 'day' as TrendRange, ranges: [{ value: 'hour', label: '小时' }, { value: 'day', label: '天' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }], trendModel: energyTrend([], 'day'), trendValue: '—', trendTime: '', trendDecrease: '0.00', error: '', meters: [] as { kind: MeterKind; label: string; name: string; value: string; time: string; selected: boolean }[], history: [] as { id: string; label: string; time: string; value: string }[], picking: false, pickerLabel: '', nodes: [] as { id: string; name: string }[], index: 0, trail: '', pickerError: '' },
+    data: { logged: false, busy: false, refreshing: false, collecting: false, autoEnabled: true, nextCollection: '', storageNotice: '', historyCount: 0, exporting: false, trendKind: 'lighting' as MeterKind, trendRange: 'day' as TrendRange, ranges: [{ value: 'hour', label: '小时' }, { value: 'day', label: '天' }, { value: 'week', label: '周' }, { value: 'month', label: '月' }], trendModel: energyTrend([], 'day'), trendValue: '—', trendTime: '', trendDecrease: '0.00', error: '', meters: [] as { kind: MeterKind; label: string; name: string; value: string; time: string; selected: boolean }[], history: [] as { id: string; label: string; time: string; value: string }[], picking: false, pickerLabel: '', nodes: [] as { id: string; name: string }[], index: 0, trail: '', pickerError: '' },
     _kind: 'lighting' as MeterKind, _scope: {} as Record<string, string>, _level: null as LocationLevel | null, _trail: [] as string[], _request: 0, _visible: false,
     _unsubscribe: null as (() => void) | null, _chartClock: 0,
     onShow() { enablePageSharing(true);this._visible = true;if (this._unsubscribe) this._unsubscribe();this._unsubscribe = energyCollector.subscribe(() => { if (this._visible) this.render(); });this.render();clearInterval(this._chartClock);this._chartClock = setInterval(() => this.renderTrend(), 60000);ready().then(() => { if (!this._visible) return;this.setData({ logged: !!identity() });const cache = readEnergy();if (cache && (!identity() || cache.account === identity())) saveEnergyHistory(cache.account, cache.samples);this.render();void energyCollector.collect(); }); },
-    onHide() { this._visible = false;this._request++;clearInterval(this._chartClock);if (this._unsubscribe) this._unsubscribe();this._unsubscribe = null;this.setData({ busy: false, picking: false }); },
+    onHide() { this._visible = false;this._request++;clearInterval(this._chartClock);if (this._unsubscribe) this._unsubscribe();this._unsubscribe = null;this.setData({ busy: false, picking: false, refreshing: false }); },
     onUnload() { this.onHide(); },
     login() { wx.navigateTo({ url: '/pages/login/login' }); },
     rechargeCard() { wx.navigateTo({ url: '/pages/card-recharge/card-recharge' }); },
@@ -50,14 +50,26 @@ Page({
         finally { if (this._visible) this.setData({ exporting: false }); }
     },
     async refresh() {
-        if (this.data.busy || this.data.collecting) return;
-        if (!identity()) { this.login(); return; }
-        const cache = readEnergy();
-        if (!cache || cache.account !== identity() || !Object.keys(cache.meters).length) { this.setData({ error: '请先选择照明或空调电表' }); return; }
-        await energyCollector.collect(true);if (this._visible) this.render();
+        if (this.data.busy || this.data.refreshing || this.data.collecting || this.data.picking) return;
+        const attempt = this._request;
+        this.setData({ refreshing: true, error: '' });
+        try {
+            await ready();
+            if (!this._visible || attempt !== this._request) return;
+            const owner = identity(), cache = readEnergy();
+            this.setData({ logged: !!owner });
+            if (!owner) { this.setData({ error: '暂时无法在线刷新，最近读数和历史仍保留。需要更新时请主动连接学校账号。' }); return; }
+            if (!cache || cache.account !== owner || !Object.keys(cache.meters).length) { this.setData({ error: '请先选择照明或空调电表' }); return; }
+            await energyCollector.collect(true);
+            if (this._visible && attempt === this._request) this.render();
+        } catch (error) {
+            if (this._visible && attempt === this._request) this.setData({ error: error instanceof Error ? error.message : '电量刷新失败，已保留原有记录' });
+        } finally {
+            if (this._visible && attempt === this._request) this.setData({ refreshing: false });
+        }
     },
     async choose(event: WechatMiniprogram.TouchEvent) {
-        if (this.data.busy || this.data.collecting) return;
+        if (this.data.busy || this.data.refreshing || this.data.collecting) return;
         if (!identity()) { this.login(); return; }
         this._kind = event.currentTarget.dataset.kind === 'ac' ? 'ac' : 'lighting';
         this._scope = {}; this._trail = []; this._level = null;

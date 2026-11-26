@@ -77,4 +77,19 @@ module.exports=async function checkEnergyFeatures(harness) {
   const second=electricity.queryMeter('lighting',{room:'01-02--03-07',name:'第二次选择'});await flush();
   requests[2].success({statusCode:200,data:{success:true,resultData:{templateList:[{code:'quantity',value:30}]}}});await second;
   requests[1].success({statusCode:200,data:{success:true,resultData:{templateList:[{code:'quantity',value:25}]}}});await assert.rejects(()=>first,/电表已切换/);assert.equal(electricity.readEnergy().meters.lighting.room,'01-02--03-07');
+
+  // Manual refresh must force a fresh read inside the five-minute window,
+  // redraw real returned readings, coalesce clicks and preserve failures.
+  const manual=harness(),ma=manual.load('services/auth.ts');await ma.beginLogin('20260001','测试密码123!');
+  const me=manual.load('services/electricity.ts'),mc=manual.load('services/energy-collector.ts').energyCollector,at=Date.now();
+  manual.memory[me.ENERGY_KEY]={account:ma.identity(),meters:{lighting:{room,name:'手动刷新测试电表'}},samples:[{kind:'lighting',room,at:at-60000,kwh:20}]};
+  let refreshes=0,complete;
+  mc.collect=force=>{assert.equal(force,true);refreshes++;return new Promise(resolve=>{complete=resolve;});};
+  manual.load('pages/electricity/electricity.ts');const pd=manual.pages[0],view={...pd,data:JSON.parse(JSON.stringify(pd.data)),setData(v){Object.assign(this.data,v)}};
+  view._visible=true;view.render();assert.equal(view.data.trendValue,'20.00');
+  const refreshing=view.refresh();await view.refresh();await flush();assert.equal(refreshes,1);assert.equal(view.data.refreshing,true);
+  manual.memory[me.ENERGY_KEY].samples.push({kind:'lighting',room,at,kwh:19.5});complete();await refreshing;
+  assert.equal(view.data.trendValue,'19.50');assert.equal(view.data.trendModel.count,2);assert.equal(view.data.refreshing,false);
+  mc.collect=async()=>{throw Error('读取失败，原记录保留');};await view.refresh();assert.equal(view.data.trendValue,'19.50');assert.equal(view.data.trendModel.count,2);assert.match(view.data.error,/原记录保留/);assert.equal(view.data.refreshing,false);
+  manual.wx.navigateTo=()=>{throw Error('Manual refresh must not force login navigation');};ma.invalidateSession();await view.refresh();assert.equal(view.data.trendValue,'19.50');assert.equal(view.data.logged,false);assert.match(view.data.error,/主动连接学校账号/);view.onHide();
 };

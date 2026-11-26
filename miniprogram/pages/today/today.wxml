@@ -16,8 +16,7 @@
   </view>
   <view wx:if="{{finished.length}}" class="finished-toggle" bindtap="toggleFinished" role="button">{{showFinished ? '收起' : '查看'}}今天已结束的 {{finished.length}} 门课 {{showFinished ? '⌃' : '⌄'}}</view>
   <block wx:if="{{showFinished}}"><view class="card completed" wx:for="{{finished}}" wx:key="id"><view class="heading">{{item.name}}</view><view class="small">{{item.time}} · {{item.place}}</view></view></block>
-  <view class="card row" bindtap="schedule"><view><view class="heading">完整课表</view><view class="small">查看本周、其他周次或同步课表</view></view><text class="link">查看 ›</text></view>
-  <view class="card row" bindtap="grades"><view><view class="heading">我的成绩</view><view class="small">按学期查看已发布成绩</view></view><text class="link">查询 ›</text></view>
   <view class="small">非官方校园工具 · 数据以学校系统为准</view>
   <view class="demo-footer quiet-actions"><text class="demo-entry" bindtap="demo" role="link">公开演示（虚构数据） ›</text><navigator class="quiet-share" url="/pages/author-support/author-support">赞赏作者</navigator></view>
+  <view class="small network-note">更新数据时请尽量连接校园 Wi-Fi 并完成上网认证；已同步的课表可离线查看。</view>
 </view>
