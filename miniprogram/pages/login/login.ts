@@ -1,18 +1,28 @@
 import { shareEntry, enablePageSharing } from '../../services/page-share';
 import * as auth from '../../services/auth';
+import { todayCache, campusDate } from '../../services/schedule-cache';
+import { courseAgenda, AgendaCourse } from '../../services/course-agenda';
 Page({
-    onShow() { enablePageSharing(false); },
+    onLoad(options: { edit?: string } = {}) { this.renderCache();if (options.edit === '1') this.setData({ showForm: true }); },
+    onShow() { enablePageSharing(false);this.renderCache();clearInterval(this._agendaTimer);this._agendaTimer = setInterval(() => this.renderCache(), 60000); },
+    onHide() { clearInterval(this._agendaTimer); },
     ...shareEntry(),
     demo() { wx.navigateTo({ url: '/pages/demo/demo' }); },
     networkHelp() { wx.navigateTo({ url: '/pages/diagnostics/diagnostics' }); },
-    data: { account: '', password: '', code: '', sms: false, busy: false, error: '', cooldown: 0 },
-    _timer: 0,
+    data: { account: '', password: '', code: '', sms: false, busy: false, error: '', cooldown: 0, hasCache: false, showForm: false, featured: null as AgendaCourse | null },
+    _timer: 0, _agendaTimer: 0,
+    renderCache() {
+        const cache = todayCache(campusDate()), agenda = courseAgenda(cache);
+        this.setData({ hasCache: !!cache, featured: agenda.featured, ...(!cache ? { showForm: true } : {}) });
+    },
+    viewCourses() { wx.switchTab({ url: '/pages/today/today' }); },
+    showLogin() { this.setData({ showForm: true }); },
     input(e: WechatMiniprogram.Input) {
         const key = e.currentTarget.dataset.key as string;
         if (['account', 'password', 'code'].includes(key))
             this.setData({ [key]: e.detail.value });
     },
-    onUnload() { clearInterval(this._timer); auth.cancelLogin(); this.setData({ password: '', code: '' }); },
+    onUnload() { clearInterval(this._timer);clearInterval(this._agendaTimer); auth.cancelLogin(); this.setData({ password: '', code: '' }); },
     startCooldown() {
         clearInterval(this._timer);
         this.setData({ cooldown: 60 });

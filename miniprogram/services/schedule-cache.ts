@@ -2,6 +2,7 @@ import type { Cache, Session } from './schedule';
 import { courseTime } from './course-time';
 export const SCHEDULE_KEY = 'zzu.schedule';
 export const ACTIVE_KEY = 'zzu.schedule.active';
+export const LAUNCH_KEY = 'zzu.schedule.launch';
 const DAY_MS = 86400000;
 // Campus dates stay in UTC+8, independent of the phone's system timezone.
 export function campusDate(now = new Date()): string {
@@ -36,12 +37,22 @@ export function coversDate(cache: Cache, date: string): boolean {
     return Number.isFinite(day) && Number.isFinite(start) && Number.isFinite(end) && day >= start && day <= end;
 }
 export function todayCache(date: string): Cache | null {
-    const selected = readCache(), active = readCache(ACTIVE_KEY);
+    const selected = readCache(), active = readCache(ACTIVE_KEY), launch = readCache(LAUNCH_KEY);
     // Never combine snapshots belonging to different accounts.
-    const candidates = [selected, active].filter((c): c is Cache => !!c && (!selected || c.account === selected.account));
+    const owner = selected?.account || active?.account || launch?.account;
+    const candidates = [selected, active, launch].filter((c): c is Cache => !!c && c.account === owner);
     const applicable = candidates.filter(c => coversDate(c, date));
     applicable.sort((a, b) => b.updated - a.updated);
-    return applicable[0] || selected || active;
+    return applicable[0] || selected || active || launch;
+}
+export function saveScheduleSnapshot(cache: Cache, active: boolean): void {
+    // Independent launch snapshot survives a missing/corrupt selected snapshot.
+    // It is still removed by explicit logout and school-account switching.
+    let saved = false;
+    for (const key of [SCHEDULE_KEY, ...(active ? [ACTIVE_KEY, LAUNCH_KEY] : [])]) {
+        try { wx.setStorageSync(key, cache);saved = true; } catch (_) { /* Try the other independent snapshots. */ }
+    }
+    if (!saved) throw new Error('无法保存本机课表，请检查微信存储空间后重试');
 }
 export function coursesOn(cache: Cache, date: string): Session[] {
     const day = dayNumber(date), start = dayNumber(cache.semester.startDate || '');

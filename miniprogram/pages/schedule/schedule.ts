@@ -12,7 +12,7 @@ Page({
             items: ReturnType<typeof forWeek>;
         }[], hasCache: false },
     onShow() { enablePageSharing(true); this.render(); auth.ready().then(() => this.setData({ logged: !!auth.identity() })); },
-    login() { wx.navigateTo({ url: '/pages/login/login' }); },
+    login() { wx.navigateTo({ url: '/pages/login/login?edit=1' }); },
     networkHelp() { wx.navigateTo({ url: '/pages/diagnostics/diagnostics' }); },
     render(week?: number) {
         const cache = cached();
@@ -29,12 +29,14 @@ Page({
     async load(id?: number) {
         if (this.data.busy)
             return;
-        if (!auth.identity()) {
-            this.login();
-            return;
-        }
         this.setData({ busy: true, error: '' });
         try {
+            await auth.ready();
+            this.setData({ logged: !!auth.identity() });
+            if (!auth.identity()) {
+                this.setData({ error: '暂时无法在线同步，已保存的课表仍可查看。需要更新时可主动连接学校账号。' });
+                return;
+            }
             await sync(id);
             this.render();
         }

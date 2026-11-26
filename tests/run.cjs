@@ -23,7 +23,7 @@ function harness(mfa=false) {
   const memory={};const secure={};const requests=[];const cache={};const pages=[];let mode=mfa;
   const token='header.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.signature';
   const wx={showShareMenu:()=>{},getStorageInfoSync:()=>({keys:Object.keys(memory)}),getSystemInfoSync:()=>({SDKVersion:'3.17.6'}),
-    getStorage:o=>{assert.equal(o.encrypt,true);queueMicrotask(()=>secure[o.key]?o.success({data:secure[o.key]}):o.fail({}));},
+    getStorage:o=>{assert.equal(o.encrypt,true);queueMicrotask(()=>secure[o.key]?o.success({data:secure[o.key]}):o.fail({errMsg:'getStorage:fail data not found'}));},
     setStorage:o=>{assert.equal(o.encrypt,true);secure[o.key]=JSON.parse(JSON.stringify(o.data));queueMicrotask(()=>o.success({}));},
     getStorageSync:k=>memory[k],setStorageSync:(k,v)=>memory[k]=v,removeStorageSync:k=>{delete memory[k];delete secure[k]},base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
     getRandomValues:o=>{const bytes=crypto.randomBytes(o.length);o.success({randomValues:Uint8Array.from(bytes).buffer})},
@@ -371,6 +371,7 @@ async function run(){
   await require('./energy-features.cjs')(harness);
   await require('./electricity-payment.cjs')(harness);
   require('./course-agenda.cjs')(harness);
+  await require('./startup-course.cjs')(harness);
   await require('./network-errors.cjs')(harness);
   await require('./recharge-flow.cjs')(harness);
   await verifyRawCheckoutRecovery();

@@ -1,4 +1,4 @@
-import { readCache, coversDate, campusDate, ACTIVE_KEY, SCHEDULE_KEY } from './schedule-cache';
+import { readCache, coversDate, campusDate, ACTIVE_KEY, saveScheduleSnapshot } from './schedule-cache';
 import { Period, courseTime, clock } from './course-time';
 import { request } from './network';
 import { token, identity } from './auth';
@@ -108,9 +108,7 @@ export async function sync(semesterId?: number): Promise<Cache> {
     if (previous && previous.account === account && coversDate(previous, campusDate()) && !coversDate(cache, campusDate())) {
         wx.setStorageSync(ACTIVE_KEY, previous);
     }
-    wx.setStorageSync(SCHEDULE_KEY, cache);
-    if (!semesterId || coversDate(cache, campusDate()))
-        wx.setStorageSync(ACTIVE_KEY, cache);
+    saveScheduleSnapshot(cache, !semesterId || coversDate(cache, campusDate()));
     return cache;
 }
 export function isoDate(date: Date): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
