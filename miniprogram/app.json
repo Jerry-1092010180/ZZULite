@@ -13,8 +13,7 @@
     "pages/demo/demo",
     "pages/card-recharge/card-recharge",
     "pages/classrooms/classrooms",
-    "pages/electricity-recharge/electricity-recharge",
-    "pages/author-support/author-support"
+    "pages/electricity-recharge/electricity-recharge"
   ],
   "window": {
     "navigationBarTextStyle": "black",
