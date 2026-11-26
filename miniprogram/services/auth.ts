@@ -194,6 +194,7 @@ async function completeLogin(): Promise<void> {
         throw new Error('请重新开始登录');
     const current = flow;
     const result = checked(await request<Envelope<Tokens>>(BASE + '/token/password/passwordLogin?' + query({ username: current.username, password: current.password, appId: 'com.supwisdom.zzu', osType: 'android', geo: '', deviceId: current.deviceId, clientId: '', mfaState: current.state }), 'POST', '', UA), '登录');
+    if (flow !== current) throw new Error('登录已取消');
     const expires = jwtExpiry(result.idToken);
     if (!expires || expires <= Date.now())
         throw new Error('学校返回的登录状态无效或已过期');

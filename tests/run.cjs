@@ -372,6 +372,7 @@ async function run(){
   await require('./electricity-payment.cjs')(harness);
   require('./course-agenda.cjs')(harness);
   await require('./startup-course.cjs')(harness);
+  await require('./security.cjs')(harness);
   await require('./network-errors.cjs')(harness);
   await require('./recharge-flow.cjs')(harness);
   await verifyRawCheckoutRecovery();

@@ -1,15 +1,16 @@
-import { identity } from './auth';
+import { identity, sessionRevision } from './auth';
 import { ecardToken } from './electricity';
 import { queryRechargeCapabilities, RechargeCapabilities } from './card-recharge';
 import { request } from './network';
 import { isCashierOrderPaid, querySchoolOrder, SchoolOrderStatus } from './card-order-status';
 import { supportsEncryptedStorage } from './session-storage';
+import { isSchoolApiUrl } from './school-origin';
 
 const BASE = 'https://ecard.v.zzu.edu.cn';
 export interface SchoolOrder { amountYuan: number; reference: string; checkoutUrl: string }
 export function schoolCashierPreviewUrl(order: SchoolOrder | null): string {
     const url = order?.checkoutUrl || '';
-    return /^https:\/\/payment\.v\.zzu\.edu\.cn\/WapCashDesk\/e-pay\/payways\.html\?orderInfo=/.test(url) ? url : '';
+    return isSchoolApiUrl(url) && /^https:\/\/payment\.v\.zzu\.edu\.cn\/WapCashDesk\/e-pay\/payways\.html\?orderInfo=/.test(url) ? url : '';
 }
 function cashierOrderInfo(url: string): Record<string, unknown> | null {
     const match = url.match(/^https:\/\/payment\.v\.zzu\.edu\.cn\/WapCashDesk\/e-pay\/(?:payways|wechat)\.html\?orderInfo=([^&]+)/);
@@ -163,7 +164,7 @@ export async function restoreSchoolOrder(): Promise<SchoolOrder | null> {
         wx.setStorageSync(LOCK_KEY, { ...after, state: 'created', reference: restored.reference, issue: '' });
         pending = restored;
     } else {
-        if (after.state !== 'created' || typeof saved.checkoutUrl !== 'string' || !/^https:\/\/payment\.v\.zzu\.edu\.cn\/WapCashDesk\/e-pay\/(?:payways|wechat)\.html\?orderInfo=/.test(saved.checkoutUrl)) return null;
+        if (after.state !== 'created' || !isSchoolApiUrl(saved.checkoutUrl) || !/^https:\/\/payment\.v\.zzu\.edu\.cn\/WapCashDesk\/e-pay\/(?:payways|wechat)\.html\?orderInfo=/.test(saved.checkoutUrl)) return null;
         // Older generated links lost SDK routing metadata. Do not restore a
         // known-broken null-channel selector as if it were a repaired link.
         if (saved.checkoutUrl.indexOf('/payways.html?') >= 0 && saved.checkoutUrl.indexOf('&projectPaywayList=') < 0) {
@@ -239,7 +240,7 @@ export function parseSchoolOrder(data: unknown, amountYuan: number): SchoolOrder
     if (!order.journo || typeof extend.accessToken !== 'string' || !extend.accessToken) throw new CheckoutFormatError('收银台流水或临时登录信息缺失');
     const callAccountid = wap.callAccountid;
     if (callAccountid !== undefined && callAccountid !== null && typeof callAccountid !== 'string' && !(typeof callAccountid === 'number' && Number.isSafeInteger(callAccountid))) throw new CheckoutFormatError('收银台渠道账号类型不兼容');
-    if (!/^https:\/\/(?:ecard|payment)\.v\.zzu\.edu\.cn(?:\/|$)/.test(order.payResultUrl as string)) throw new CheckoutFormatError('学校订单返回了未验证的回调地址');
+    if (!isSchoolApiUrl(order.payResultUrl) || !/^https:\/\/(?:ecard|payment)\.v\.zzu\.edu\.cn(?:\/|$)/.test(order.payResultUrl as string)) throw new CheckoutFormatError('学校订单返回了未验证的回调地址');
     const info: Record<string, unknown> = { ...order };
     if (order.channelno !== undefined) {
         if (order.channelno !== null && typeof order.channelno !== 'string' && !(typeof order.channelno === 'number' && Number.isSafeInteger(order.channelno))) throw new CheckoutFormatError('收银台 channelno 类型不兼容（' + typeof order.channelno + '）');
@@ -283,15 +284,21 @@ export async function createSchoolOrder(amountYuan: number): Promise<SchoolOrder
     if (busy || hasUnresolvedSchoolOrder()) throw new Error('已有下单请求，请先核对学校订单，勿重复提交');
     const owner = identity();
     if (!owner) throw new Error('请先登录学校账号');
+    const revision = sessionRevision();
+    const sameSession = () => {
+        if (identity() !== owner || sessionRevision() !== revision) throw new Error('学校登录状态已变化，未继续下单，请重新核对');
+    };
     busy = true;
     try {
         const config = await queryRechargeCapabilities();
+        sameSession();
         validateOrderAmount(amountYuan, config);
         const access = await ecardToken();
+        sameSession();
         const date = new Date(Date.now() + 8 * 3600000).toISOString().slice(0,19).replace('T',' ');
         const transaction = await request<{ success: boolean; resultData?: unknown }>(BASE + '/server/consume/transaction', 'POST', { datetime: date }, { Authorization: access });
         if (!transaction || !transaction.success || typeof transaction.resultData !== 'string' || !transaction.resultData) throw new Error('学校未返回有效交易授权，尚未下单');
-        if (identity() !== owner) throw new Error('账号已变化，尚未下单');
+        sameSession();
         // A durable non-credential marker prevents a restart from silently
         // repeating a request whose server-side outcome is unknown.
         const at = Date.now();
@@ -338,5 +345,6 @@ export async function createSchoolOrder(amountYuan: number): Promise<SchoolOrder
 // storage for short-lived restart recovery. Never log or persist as plaintext.
 export function pendingSchoolOrder(): SchoolOrder | null {
     const record = localSchoolOrder();
+    if (record && Date.now() - record.at >= CHECKOUT_TTL) { pending = null;pendingOwner = '';return null; }
     return identity() === pendingOwner && record && record.state === 'created' && pending && pending.reference === record.reference ? pending : null;
 }

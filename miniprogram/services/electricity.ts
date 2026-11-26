@@ -1,6 +1,7 @@
 import { identity, token, sessionRevision } from './auth';
 import { request, query, connectionFailure, SchoolHttpError } from './network';
 import { saveEnergyHistory } from './energy-history';
+import { schoolOrigin } from './school-origin';
 export type MeterKind = 'lighting' | 'ac';
 export interface Meter { room: string; name: string }
 export interface Sample { kind: MeterKind; room: string; at: number; kwh: number }
@@ -27,23 +28,20 @@ export function readEnergy(): EnergyCache | null {
 }
 export function tidFromLocation(value: unknown): string {
     if (typeof value !== 'string') return '';
-    if (!/^https:\/\/ecard\.v\.zzu\.edu\.cn(?:[/?#]|$)/i.test(value) && !/^\/(?!\/)/.test(value)) return '';
-    const match = /[?&]tid=([^&#\s]+)/.exec(value);
+    if (/[\u0000-\u0020\u007f\\]/.test(value)) return '';
+    if (schoolOrigin(value) !== BASE && !/^\/(?!\/)/.test(value)) return '';
+    const match = /[?&]tid=([^&#\s]+)/.exec(value.split('#')[0]);
     try { return match ? decodeURIComponent(match[1]) : ''; } catch (_) { return ''; }
 }
 // Diagnostic metadata only: never include response bodies, cookies or ticket values.
 export function ticketSummary(headers: Record<string, unknown>, body: unknown): string {
     const find = (name: string) => headers[Object.keys(headers).find(key => key.toLowerCase() === name) || ''];
     const location = find('location');
-    const destination = typeof location === 'string' ? (/^https:\/\/([^/?#]+)/.exec(location) || [])[1] || '相对地址' : '无';
+    const destination = typeof location === 'string' ? (schoolOrigin(location) || (/^\/(?![\/\\])/.test(location) ? '相对地址' : '非受信地址')) : '无';
     const type = String(find('content-type') || '未知').split(';')[0].replace(/[^a-zA-Z0-9/+.-]/g, '').slice(0,60);
     const text = typeof body === 'string' ? body : '';
     const format = /<html|<!doctype/i.test(text) ? 'HTML页面' : text.trim().startsWith('{') || typeof body === 'object' ? 'JSON响应' : '其他响应';
-    const title = /<title[^>]*>([^<]{0,100})<\/title>/i.exec(text);
-    const page = title ? title[1].replace(/[^\u4e00-\u9fa5a-zA-Z -]/g, '').slice(0,40) : '无标题';
-    const message = /<div\s+class=["']txt["'][^>]*>([^<]{0,200})<\/div>/i.exec(text);
-    const hint = message ? message[1].replace(/[^\u4e00-\u9fa5，。；：、（） ]/g, '').slice(0,80) : '';
-    return `类型=${type}，内容=${format}，页面=${page}${hint ? '，学校提示=' + hint : ''}，跳转目标=${destination}，含tid=${typeof location === 'string' && /[?&]tid=/.test(location) ? '是' : '否'}`;
+    return `类型=${type}，内容=${format}，跳转目标=${destination}，含tid=${typeof location === 'string' && /[?&]tid=/.test(location) ? '是' : '否'}`;
 }
 function ticket(cas: string): Promise<string> {
     const params: Record<string, string> = { host: '11', org: '2', token: cas };

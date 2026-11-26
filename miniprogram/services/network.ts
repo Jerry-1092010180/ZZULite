@@ -1,3 +1,4 @@
+import { isSchoolApiUrl } from './school-origin';
 let unauthorizedHandler: ((failedToken: string) => void) | null = null;
 export class SchoolHttpError extends Error {
     constructor(message: string, readonly status: number) { super(message); this.name = 'SchoolHttpError'; }
@@ -33,6 +34,7 @@ export function connectionFailure(url: string, message: string): string {
     return '无法连接' + name + '，请切换网络重试，或检查代理/VPN。本机缓存及登录状态已保留';
 }
 export function request<T>(url: string, method: 'GET' | 'POST' = 'GET', data?: object | string, header: Record<string, string> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
+    if (!isSchoolApiUrl(url)) return Promise.reject(new Error('已阻止未验证的服务地址，未发送请求或登录凭据'));
     const started = Date.now();
     const timeout = typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) ? Math.min(45000, Math.max(1000, options.timeoutMs)) : 15000;
     return new Promise((resolve, reject) => wx.request<T>({

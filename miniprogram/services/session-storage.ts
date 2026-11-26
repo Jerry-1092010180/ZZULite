@@ -45,6 +45,10 @@ export function saveSession(value: SavedSession): Promise<void> {
     if (!supportsEncryptedStorage())
         return Promise.reject(new Error('当前微信不支持加密登录保持，请升级微信'));
     return new Promise((resolve, reject) => {
+        // Replacing a session must not leave another account's old encrypted
+        // record behind if the new write fails. Read-only restoration never
+        // performs this deletion.
+        eraseSession();
         const options = { key: KEY, data: value, encrypt: true, success: () => {
                 readSession().then(saved => {
                     const restored = saved as SavedSession | null;
