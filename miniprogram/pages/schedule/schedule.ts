@@ -1,6 +1,9 @@
+import { pageSharing, enablePageSharing } from '../../services/page-share';
 import * as auth from '../../services/auth';
 import { cached, sync, weekNow, forWeek } from '../../services/schedule';
 Page({
+    ...pageSharing('schedule'),
+
     data: { logged: false, busy: false, error: '', name: '尚未同步课表', updated: '', week: 1, maxWeek: 30, semesters: [] as {
             id: number;
             nameZh: string;
@@ -8,8 +11,9 @@ Page({
             day: string;
             items: ReturnType<typeof forWeek>;
         }[], hasCache: false },
-    onShow() { this.render(); auth.ready().then(() => this.setData({ logged: !!auth.identity() })); },
-    login() { wx.navigateTo({ url: '/pages/login/login' }); },
+    onShow() { enablePageSharing(true); this.render(); auth.ready().then(() => this.setData({ logged: !!auth.identity() })); },
+    login() { wx.navigateTo({ url: '/pages/login/login?edit=1' }); },
+    networkHelp() { wx.navigateTo({ url: '/pages/diagnostics/diagnostics' }); },
     render(week?: number) {
         const cache = cached();
         if (!cache) {
@@ -25,12 +29,14 @@ Page({
     async load(id?: number) {
         if (this.data.busy)
             return;
-        if (!auth.identity()) {
-            this.login();
-            return;
-        }
         this.setData({ busy: true, error: '' });
         try {
+            await auth.ready();
+            this.setData({ logged: !!auth.identity() });
+            if (!auth.identity()) {
+                this.setData({ error: '暂时无法在线同步，已保存的课表仍可查看。需要更新时可主动连接学校账号。' });
+                return;
+            }
             await sync(id);
             this.render();
         }

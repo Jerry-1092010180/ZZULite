@@ -1,0 +1,24 @@
+<view class="page rooms-page">
+  <view class="title">教室占用</view>
+  <view wx:if="{{!logged}}" class="card row"><text class="heading">连接学校账号</text><text class="link" bindtap="login">登录 ›</text></view>
+  <view class="room-toolbar">
+    <view class="dates"><view wx:for="{{dates}}" wx:key="date" class="date {{date === item.date ? 'chosen' : ''}}" data-date="{{item.date}}" bindtap="chooseDate"><text>{{item.label}}</text><text>{{item.weekday}}</text></view><picker mode="date" value="{{date}}" bindchange="changeDate"><view class="calendar">▦</view></picker></view>
+    <view class="filters"><picker wx:if="{{campuses.length}}" range="{{campuses}}" range-key="nameZh" value="{{campusIndex}}" bindchange="changeCampus"><view class="filter">{{campuses[campusIndex].nameZh}} ⌄</view></picker><picker wx:if="{{buildings.length}}" range="{{buildings}}" range-key="nameZh" value="{{buildingIndex}}" bindchange="changeBuilding"><view class="filter">{{buildings[buildingIndex].nameZh}} ⌄</view></picker><text class="link" bindtap="query">刷新</text></view>
+    <input class="field room-search" placeholder="搜索已加载的教室名称" value="{{search}}" bindinput="search"/>
+    <view class="legend"><text class="legend-free">空：无占用记录</text><text class="legend-occupied">占：有安排</text><text>？：数据不完整</text></view>
+    <view class="row"><text class="small">点选节次筛选，可多选</text><text class="free-filter {{onlyFree ? 'active' : ''}}" bindtap="toggleFree">{{onlyFree ? '✓ ' : ''}}仅看{{selected.length ? '所选时段' : '全天'}}无占用</text></view>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{loading}}" class="small">正在读取学校安排…</view>
+  <button wx:if="{{logged && !campuses.length && !loading}}" class="primary" bindtap="load">加载校区与教室</button>
+  <scroll-view scroll-x class="room-grid" enhanced>
+    <view style="width:{{gridWidth}}rpx;">
+      <view class="slot-header" style="grid-template-columns:repeat({{slots.length}},1fr);"><view wx:for="{{slots}}" wx:key="key" class="slot-title {{item.selected ? 'chosen' : ''}}" data-key="{{item.key}}" bindtap="chooseSlot">{{item.label}}</view></view>
+      <view wx:for="{{rows}}" wx:key="id" class="room-row" data-id="{{item.id}}" bindtap="detail"><view class="room-name">{{item.name}}</view><view class="slot-cells" style="grid-template-columns:repeat({{slots.length}},1fr);"><view wx:for="{{item.cells}}" wx:for-item="cell" wx:key="key" class="slot-cell {{cell.state}}">{{cell.label}}</view></view></view>
+    </view>
+  </scroll-view>
+  <view wx:if="{{queried && !rows.length}}" class="empty">{{loaded ? '已加载教室中没有符合筛选条件的记录' : '学校没有返回该楼栋当天的教室记录'}}</view>
+  <button wx:if="{{more}}" class="secondary" bindtap="next" loading="{{loading}}" disabled="{{loading}}">加载更多教室</button>
+  <view wx:if="{{detailName}}" class="card"><view class="row"><text class="heading">{{detailName}}</text><text class="link" bindtap="closeDetail">收起</text></view><view class="period-detail" wx:for="{{details}}" wx:key="*this">{{item}}</view></view>
+  <view class="small footer">{{updated ? '查询于 ' + updated + ' · 已加载 ' + loaded + ' 间' : ''}}<view>搜索和筛选仅针对已加载教室；更多记录请继续加载。横向滑动查看晚间节次，点击教室查看具体时段。无占用记录不代表一定开放，以学校通知为准。</view></view>
+</view>

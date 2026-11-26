@@ -1,9 +1,12 @@
+import { pageSharing, enablePageSharing } from '../../services/page-share';
 import { identity, ready } from '../../services/auth';
 import { Grade, queryGrades } from '../../services/grades';
 Page({
+    ...pageSharing('grades'),
+
     data: { logged: false, loading: false, loaded: false, error: '', terms: ['全部学期'], termIndex: 0, keyword: '', grades: [] as Grade[], shown: [] as Grade[], updated: '' },
     _account: '', _request: 0,
-    async onShow() {
+    async onShow() { enablePageSharing(true);
         await ready();
         const account = identity();
         if (account !== this._account) {

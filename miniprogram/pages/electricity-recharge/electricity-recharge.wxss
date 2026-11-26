@@ -1,0 +1,1 @@
+.meter-name{font-size:30rpx;line-height:1.7;margin:12rpx 0;word-break:break-word}.amount-choices{display:flex;gap:16rpx;flex-wrap:wrap;margin-top:24rpx}.amount-choice{margin:0;background:#f2f2f7;color:#202128;font-size:28rpx;min-width:140rpx}.amount-choice.selected{background:#eaf3ff;color:#007aff}.field{background:#f2f2f7}

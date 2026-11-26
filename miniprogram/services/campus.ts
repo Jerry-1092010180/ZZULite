@@ -1,6 +1,10 @@
 // Read-only school APIs adapted from ZZUPocket (MIT).
-import { request } from './network';
+import { request, SchoolTransportError } from './network';
 import { identity, token } from './auth';
+import { queryRechargeCapabilities } from './card-recharge';
+import { parseBalance } from './card-balance';
+import type { Period } from './course-time';
+export { parseBalance } from './card-balance';
 export interface NamedItem {
     id: number;
     nameZh: string;
@@ -23,31 +27,22 @@ export interface RoomPage {
     };
 }
 const MICRO = 'https://jwxt.zzu.edu.cn/eams-micro-server/api/v1';
-export function parseBalance(data: unknown): number {
-    if (!Array.isArray(data))
-        throw new Error('校园卡余额数据格式已变化');
-    const candidates = data.map((row, index) => ({ index, amount: row && row.amount }));
-    const valid = candidates.filter(row => (typeof row.amount === 'number' || typeof row.amount === 'string') && String(row.amount).trim() !== '' && Number.isFinite(Number(row.amount)));
-    const chosen = valid.find(row => row.index === 1) || valid[valid.length - 1];
-    if (!chosen)
-        throw new Error('学校没有返回可用的校园卡余额');
-    return Number(chosen.amount);
-}
 export async function cardBalance(): Promise<number> {
     const account = identity();
-    const response = await request<{
-        data: unknown;
-    }>('https://info.s.zzu.edu.cn/portal-api/v1/thrid-adapter/get-person-info-card-list', 'GET', undefined, { 'X-Id-Token': token() });
-    if (identity() !== account)
-        throw new Error('账号已切换，请重新查询');
-    return parseBalance(response && response.data);
+    const config = await queryRechargeCapabilities();
+    if (identity() !== account) throw new Error('账号已切换，请重新查询');
+    return parseBalance({ balance: config.balance });
 }
 async function eas<T>(path: string, method: 'GET' | 'POST' = 'GET', data?: object): Promise<T> {
     const account = identity();
+    const stage = path === '/room/place/campus' ? '校区列表' : path.startsWith('/room/place/building?') ? '楼栋列表' : path === '/room/place/rooms' ? '教室占用' : '上课节次';
     const result = await request<{
         result: number;
         data: T;
-    }>(MICRO + path, method, data, { Authorization: token(), 'content-type': 'application/json' });
+    }>(MICRO + path, method, data, { Authorization: token(), 'content-type': 'application/json' }, { timeoutMs: 30000 }).catch(error => {
+        if (error instanceof SchoolTransportError) throw new SchoolTransportError(stage + '查询失败：' + error.message);
+        throw error;
+    });
     if (identity() !== account)
         throw new Error('账号已切换，请重新查询');
     if (!result || result.result !== 0 || result.data == null)
@@ -65,6 +60,10 @@ export async function buildings(campusId: number): Promise<NamedItem[]> {
     if (!Array.isArray(list))
         throw new Error('楼栋列表格式已变化');
     return list;
+}
+export async function courseUnits(): Promise<Period[]> {
+    const result = await eas<Period[]>('/room/system/course-units');
+    return Array.isArray(result) ? result : [];
 }
 export function roomQuery(buildingId: number, date: string, currentPage: number): object {
     if (!Number.isInteger(buildingId) || buildingId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date))

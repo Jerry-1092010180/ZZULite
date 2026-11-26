@@ -1,4 +1,5 @@
 import { SavedSession, readSession, saveSession, eraseSession } from './session-storage';
+import { clearEnergyHistory } from './energy-history';
 // Protocol adapted from ZZUPocket (MIT), see vendor/ZZUPocket-LICENSE.txt.
 import { request, randomBytes, query, onUnauthorized } from './network';
 const BASE = 'https://cas.s.zzu.edu.cn';
@@ -32,19 +33,26 @@ function discardSession(): void {
 }
 export function sessionNotice(): string { return persistenceMessage; }
 export function ready(): Promise<void> {
+    if (session && session.expires > Date.now()) return Promise.resolve();
     if (!restoreTask) {
         const attempt = generation;
         restoreTask = readSession().then(value => {
             if (attempt !== generation)
                 return;
             const saved = value as SavedSession | null;
-            if (saved && typeof saved.token === 'string' && typeof saved.account === 'string' && saved.account && jwtExpiry(saved.token) > Date.now() + 900000) {
+            if (saved && typeof saved.token === 'string' && typeof saved.account === 'string' && saved.account && jwtExpiry(saved.token) > Date.now()) {
                 session = { token: saved.token, account: saved.account, expires: jwtExpiry(saved.token) };
+                persistenceMessage = '';
             }
             else {
                 discardSession();
             }
-        }).catch(() => { persistenceMessage = '无法读取登录保持，请重新登录'; discardSession(); });
+        }).catch(() => {
+            // Storage failures are not revocation. Preserve the encrypted
+            // record and allow a later explicit refresh to retry restoration.
+            persistenceMessage = '登录保持暂未读取，已同步课表仍可离线查看';
+            restoreTask = null;
+        });
     }
     return restoreTask;
 }
@@ -64,6 +72,7 @@ let flow: {
 } | null = null;
 let busy = false;
 let generation = 0;
+export function sessionRevision(): number { return generation; }
 function checked<T>(env: Envelope<T>, label: string): T {
     if (!env || env.code !== 0 || !env.data)
         throw new Error(`${label}未通过，请检查账号、密码或验证码后重试`);
@@ -81,7 +90,7 @@ function jwtExpiry(token: string): number {
     }
 }
 export function identity(): string {
-    if (session && session.expires <= Date.now() + 900000)
+    if (session && session.expires <= Date.now())
         invalidateSession();
     return session ? session.account : '';
 }
@@ -92,8 +101,8 @@ export function token(): string {
     }
     return session.token;
 }
-export function cancelLogin(): void { flow = null; generation++; }
-export function logout(): void { invalidateSession(); wx.removeStorageSync('zzu.schedule'); wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.electricity'); }
+export function cancelLogin(): void { flow = null; generation++; if (!session) restoreTask = null; }
+export function logout(): void { invalidateSession(); wx.removeStorageSync('zzu.schedule'); wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.schedule.launch'); wx.removeStorageSync('zzu.electricity'); clearEnergyHistory(); }
 async function deviceId(): Promise<string> {
     const cached = wx.getStorageSync('zzu.device');
     if (typeof cached === 'string' && /^[a-f0-9]{32}$/.test(cached))
@@ -185,15 +194,23 @@ async function completeLogin(): Promise<void> {
         throw new Error('请重新开始登录');
     const current = flow;
     const result = checked(await request<Envelope<Tokens>>(BASE + '/token/password/passwordLogin?' + query({ username: current.username, password: current.password, appId: 'com.supwisdom.zzu', osType: 'android', geo: '', deviceId: current.deviceId, clientId: '', mfaState: current.state }), 'POST', '', UA), '登录');
+    if (flow !== current) throw new Error('登录已取消');
     const expires = jwtExpiry(result.idToken);
-    if (!expires || expires < Date.now() + 900000)
-        throw new Error('学校返回的登录状态无效或即将过期');
+    if (!expires || expires <= Date.now())
+        throw new Error('学校返回的登录状态无效或已过期');
     const cache = wx.getStorageSync('zzu.schedule');
     const active = wx.getStorageSync('zzu.schedule.active');
+    const launch = wx.getStorageSync('zzu.schedule.launch');
     const energy = wx.getStorageSync('zzu.electricity');
-    if ((cache && cache.account !== current.account) || (active && active.account !== current.account) || (energy && energy.account !== current.account)) {
+    const otherOwner = (value: unknown): boolean => {
+        const owner = (value as { account?: unknown } | null)?.account;
+        return typeof owner === 'string' && !!owner && owner !== current.account;
+    };
+    if ([cache, active, launch, energy].some(otherOwner)) {
         wx.removeStorageSync('zzu.schedule');
         wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.electricity');
+        wx.removeStorageSync('zzu.schedule.launch');
+        clearEnergyHistory();
     }
     if (flow !== current)
         throw new Error('登录已取消');
