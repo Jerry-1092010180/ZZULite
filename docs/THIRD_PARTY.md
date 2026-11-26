@@ -27,3 +27,9 @@
 ## 项目自身许可
 
 ZZULite 原作者有权许可的原创贡献现采用根目录 LICENSE 所列 ZZULite Attribution License 1.0（自定义、非标准 MIT）。第三方代码仍按各自许可使用，不受本项目新增署名条件的重新许可；不得删除或替换其版权声明。历史 MIT 版本说明见 ../ATTRIBUTION.md。
+
+## 本轮电费与图表依赖
+
+- sm-crypto 0.5.9：https://github.com/JuneAndGreen/sm-crypto ，从 npm 校验 SHA512 后引入 SM2/SM4 源码。MIT，原许可保留于 `miniprogram/vendor/sm-crypto/LICENSE-sm-crypto.txt`。将 RNG 接口改为每次由 `wx.getRandomValues` 提供的新鲜、有限长度字节，耗尽则失败，无 Math.random 或时间种子降级；导入路径改为相对 `.js`。
+- jsbn 1.1.0：Tom Wu，大整数依赖。许可保留于 `miniprogram/vendor/sm-crypto/LICENSE-jsbn.txt`，保留原始声明；移除未使用的旧随机生成器，只保留 BigInteger 运算，SM2 随机数走上面的微信安全随机接口。
+- 电费余额支付 v2 协议核对自学校公开前端 `https://ecard.v.zzu.edu.cn/` 的电费页面及请求封装；未复制其整份前端代码，未复用商户私钥或官方小程序 AppID。历史图的数据处理参考本地 iOS 功能的区间切换、缺口和极值规则，公开小程序没有引入任何私人宿舍历史、树莓派地址或 Tailscale 代码。

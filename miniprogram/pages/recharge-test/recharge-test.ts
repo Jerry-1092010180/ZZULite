@@ -1,9 +1,11 @@
+import { shareEntry, enablePageSharing } from '../../services/page-share';
 import { ready, identity } from '../../services/auth';
 import { parseBalance } from '../../services/card-balance';
 import { queryRechargeCapabilities } from '../../services/card-recharge';
 import { syncLabel } from '../../services/schedule-cache';
 import { isRechargeAmount, schoolCashierPreviewUrl, schoolOrderRouteDiagnostics, createSchoolOrder, pendingSchoolOrder, restoreSchoolOrder, archiveUnpaidSchoolOrder, hasUnresolvedSchoolOrder, localSchoolOrder, queryAndReconcileSchoolOrder } from '../../services/card-order';
 Page({
+    ...shareEntry(),
     data: { recovering: false, hasCheckout: false, canPreviewCheckout: false, recoveryMessage: '', localHint: '', queryReference: '', statusMessage: '', statusBusy: false, busy: false, checked: false, balance: '', amounts: '', channels: '', error: '', account: '', time: '', choices: [] as number[], selected: 0, customAmount: '', canOrder: false, locked: false, reference: '', orderMessage: '' },
     _attempt: 0, _owner: '', _checkoutOwner: '', _checkoutReference: '', _resumeCheckout: false, _openingCheckout: false,
     inputReference(event: WechatMiniprogram.Input) { this.setData({ queryReference: event.detail.value.trim(), statusMessage: '' }); },
@@ -25,7 +27,7 @@ Page({
         } catch (error) { if (attempt === this._attempt) this.setData({ statusMessage: error instanceof Error ? error.message : '查单失败，尚不能确认订单结果' }); }
         finally { clearTimeout(timer); if (attempt === this._attempt) this.setData({ statusBusy: false }); }
     },
-    onShow() {
+    onShow() { enablePageSharing(false);
         const saved = localSchoolOrder();
         const order = pendingSchoolOrder();
         this.setData({ hasCheckout: !!order, canPreviewCheckout: !!schoolCashierPreviewUrl(order), locked: hasUnresolvedSchoolOrder(), queryReference: saved && saved.reference ? saved.reference : '', reference: saved && saved.reference ? saved.reference : '', localHint: saved ? (saved.issue ? '未取得付款链接：' + saved.issue + '。' : '') + (saved.state === 'resolved' ? '本机已核对金额：' : saved.state === 'archived_unpaid' ? '本人确认未付款并归档的测试金额：' : '本机待核对金额：') + saved.amountYuan + ' 元；提交时间：' + syncLabel(saved.at) + '；' + (saved.reference ? '已恢复保存的订单号。' : '提交时未取得流水号；旧版本没有保存可恢复的付款链接。') : '' });

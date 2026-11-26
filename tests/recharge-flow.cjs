@@ -1,0 +1,37 @@
+const assert=require('node:assert/strict');
+module.exports=async function checkRecharge(harness) {
+  const h=harness(), auth=h.load('services/auth.ts');await auth.beginLogin('20260001','测试密码123!');
+  const e=h.load('services/electricity-payment.ts');
+  assert.equal(e.parseElectricityPaymentOptions({payWayList:[{code:'06',name:'余额支付'}]}).balanceOnly,true);
+  assert.equal(e.parseElectricityPaymentOptions({payWayList:[{code:'07',name:'学校网页支付'}],daLianPayEnable:false}).balanceOnly,false);
+  for(const value of [null,{}, {payWayList:[]},{payWayList:[{code:null,name:'微信'}]}]) assert.throws(()=>e.parseElectricityPaymentOptions(value));
+  h.load('services/card-recharge.ts').queryRechargeCapabilities=async()=>({balance:12.34,amounts:['10','20'],wapEnabled:true,webPayCode:'07'});
+  const order=h.load('services/card-order.ts');let saved=null,created=0,queried=0;
+  const checkout={amountYuan:10,reference:'123456789012345',checkoutUrl:'https://payment.v.zzu.edu.cn/fixture?credential=PRIVATE'};
+  order.localSchoolOrder=()=>saved;
+  order.hasUnresolvedSchoolOrder=()=>!!saved;
+  order.pendingSchoolOrder=()=>saved?checkout:null;
+  order.restoreSchoolOrder=async()=>saved?checkout:null;
+  order.createSchoolOrder=async amount=>{assert.equal(amount,10);created++;saved={account:auth.identity(),amountYuan:10,at:Date.now(),state:'created',reference:checkout.reference};return checkout;};
+  order.queryAndReconcileSchoolOrder=async ref=>{assert.equal(ref,checkout.reference);queried++;return {description:'尚未确认付款',resolvedLocal:false,code:'0'};};
+  h.load('pages/card-recharge/card-recharge.ts');const p=h.pages[0];const v={...p,data:JSON.parse(JSON.stringify(p.data)),setData(x){Object.assign(this.data,x)}};
+  await v.onShow();assert.equal(created,0);assert.equal(v.data.canOrder,true);
+  v.data.amount='10';h.wx.showModal=o=>o.success({confirm:false});await v.create();assert.equal(created,0);
+  v.data.amount='10.001';await v.create();assert.equal(created,0);
+  v.data.amount='10';let confirm;
+  h.wx.showModal=o=>{confirm=o;};const pending=v.create();await Promise.resolve();assert.equal(v.data.busy,true);
+  await v.create();assert.equal(created,0);confirm.success({confirm:true});await pending;
+  assert.equal(created,1);assert.equal(v.data.locked,true);await v.create();assert.equal(created,1);
+  h.wx.setClipboardData=o=>o.fail({});await v.copyCheckout();assert.equal(v._checkout,'');assert.match(v.data.error,/复制失败/);
+  h.wx.showModal=()=>{};h.wx.setClipboardData=o=>{assert.equal(o.data,checkout.checkoutUrl);o.success({});};
+  await v.copyCheckout();assert.equal(queried,0);assert.ok(!JSON.stringify(v.data).includes('PRIVATE'));
+  v.onHide();await v.onShow();assert.equal(queried,1);assert.equal(v.data.locked,true);
+  v.onHide();await v.onShow();assert.equal(queried,1);assert.equal(created,1);
+  v.onHide();
+  // Changing account while the confirmation dialog is open must cancel submission.
+  const x=harness(), a=x.load('services/auth.ts');await a.beginLogin('20260001','测试密码123!');
+  x.load('services/card-recharge.ts').queryRechargeCapabilities=async()=>({balance:0,amounts:['10'],wapEnabled:true,webPayCode:'07'});
+  x.load('services/card-order.ts').createSchoolOrder=async()=>{throw Error('Must not submit after logout');};
+  x.load('pages/card-recharge/card-recharge.ts');const pp=x.pages[0],vv={...pp,data:JSON.parse(JSON.stringify(pp.data)),setData(z){Object.assign(this.data,z)}};await vv.onShow();vv.data.amount='10';
+  x.wx.showModal=o=>{a.logout();o.success({confirm:true});};await vv.create();vv.onHide();
+};

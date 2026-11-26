@@ -1,0 +1,1 @@
+<view class="chart-wrap"><canvas type="2d" id="trend" class="chart" bindtouchstart="touch" catchtouchmove="touch" aria-label="剩余电量趋势，拖动查看采样"/><view wx:if="{{empty}}" class="empty-chart">这个时段还没有采样<view>成功查询后开始记录</view></view></view>

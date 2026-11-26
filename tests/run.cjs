@@ -22,7 +22,7 @@ function decrypt(cipher) {
 function harness(mfa=false) {
   const memory={};const secure={};const requests=[];const cache={};const pages=[];let mode=mfa;
   const token='header.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.signature';
-  const wx={getSystemInfoSync:()=>({SDKVersion:'3.17.6'}),
+  const wx={showShareMenu:()=>{},getStorageInfoSync:()=>({keys:Object.keys(memory)}),getSystemInfoSync:()=>({SDKVersion:'3.17.6'}),
     getStorage:o=>{assert.equal(o.encrypt,true);queueMicrotask(()=>secure[o.key]?o.success({data:secure[o.key]}):o.fail({}));},
     setStorage:o=>{assert.equal(o.encrypt,true);secure[o.key]=JSON.parse(JSON.stringify(o.data));queueMicrotask(()=>o.success({}));},
     getStorageSync:k=>memory[k],setStorageSync:(k,v)=>memory[k]=v,removeStorageSync:k=>{delete memory[k];delete secure[k]},base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
@@ -38,7 +38,7 @@ function harness(mfa=false) {
       else throw new Error('Unexpected request');
       queueMicrotask(()=>o.success({statusCode:200,data}));
     }};
-  function load(filename){filename=path.resolve(filename);if(cache[filename])return cache[filename].exports;const module={exports:{}};cache[filename]=module;let code=fs.readFileSync(filename,'utf8');if(filename.endsWith('.ts'))code=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;const localRequire=s=>s.startsWith('.')?load(path.resolve(path.dirname(filename),s.endsWith('.js')?s:s+'.ts')):require(s);vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{wx,Page:page=>pages.push(page),Uint8Array,Uint32Array,ArrayBuffer,console,setTimeout,clearTimeout,Date,Promise})(localRequire,module,module.exports);return module.exports}
+  function load(filename){filename=path.resolve(filename);if(cache[filename])return cache[filename].exports;const module={exports:{}};cache[filename]=module;let code=fs.readFileSync(filename,'utf8');if(filename.endsWith('.ts'))code=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;const localRequire=s=>s.startsWith('.')?load(path.resolve(path.dirname(filename),s.endsWith('.js')?s:s+'.ts')):require(s);vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{wx,Page:page=>pages.push(page),Uint8Array,Uint32Array,ArrayBuffer,Error,console,setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{},Date,Promise})(localRequire,module,module.exports);return module.exports}
   return {load:p=>load(path.join(root,'miniprogram',p)),reloadAuth:()=>{delete cache[path.join(root,'miniprogram/services/auth.ts')];return load(path.join(root,'miniprogram/services/auth.ts'));},memory,secure,requests,wx,pages};
 }
 async function verifyOfficialGuide(){
@@ -71,6 +71,9 @@ async function verifyOfficialEntry(){
     } else if(url.pathname==='/server/auth/getToken') {
       assert.equal(o.data.tid,'one-use-fixture');
       response={statusCode:200,data:{success:true,resultData:{accessToken:'ecard-session-fixture'}}};
+    } else if(url.pathname==='/server/utilities/config') {
+      assert.equal(o.data.appId,'electric');assert.equal(o.data.room,'01-02--03-04');
+      response={statusCode:200,data:{success:true,resultData:{payWayList:[{code:'06',name:'余额支付'}],daLianPayEnable:false}}};
     } else {
       assert.equal(url.pathname,'/server/recharge/config');
       assert.equal(o.header.Authorization,'ecard-session-fixture');
@@ -99,10 +102,11 @@ async function verifyOfficialEntry(){
   h.memory[energy.ENERGY_KEY]={account:'20260001',meters:{ac:{room:'01-02--03-04',name:'测试楼 / 空调 / 04'}},samples:[]};
   h.load('pages/electricity/electricity.ts');
   const electricPage=h.pages[1],electricView={...electricPage,_visible:true,data:{...electricPage.data},setData(v){Object.assign(this.data,v)}};
-  h.wx.showModal=o=>{if(o.showCancel!==false){assert.match(o.content,/测试楼 \/ 空调 \/ 04/);o.success({confirm:true});}};
-  h.wx.setClipboardData=o=>{assert.equal(o.data,target.replace('singleAppId=recharge','singleAppId=electric'));o.success({});};
-  await electricView.prepareElectricityPayment({currentTarget:{dataset:{kind:'ac'}}});
-  assert.match(electricView.data.paymentHint,/已复制学校缴电费入口/);
+  const options=await h.load('services/electricity-payment.ts').electricityPaymentOptions('ac');
+  assert.equal(options.balanceOnly,true);assert.equal(options.ways[0].name,'余额支付');
+  assert.equal(await energy.officialElectricityEntry(),target.replace('singleAppId=recharge','singleAppId=electric'));
+  h.wx.navigateTo=o=>assert.equal(o.url,'/pages/electricity-recharge/electricity-recharge?kind=ac');
+  electricView.payBalance({currentTarget:{dataset:{kind:'ac'}}});
   assert.doesNotMatch(JSON.stringify(electricView.data),/ecard-session-fixture/);
   h.wx.request=o=>{deliver=()=>o.success({statusCode:200,data:{success:true}});return {};};
   const inFlight=energy.officialCardEntry();await Promise.resolve();auth.logout();deliver();
@@ -364,6 +368,11 @@ async function verifyRawCheckoutRecovery(){
   }
 }
 async function run(){
+  await require('./energy-features.cjs')(harness);
+  await require('./electricity-payment.cjs')(harness);
+  require('./course-agenda.cjs')(harness);
+  await require('./network-errors.cjs')(harness);
+  await require('./recharge-flow.cjs')(harness);
   await verifyRawCheckoutRecovery();
   await verifyUnpaidRecovery();
   await verifyCheckoutReturn();
@@ -495,7 +504,7 @@ async function run(){
   offline.wx.request=()=>{throw new Error('Offline home must not access the network')};
   offline.load('pages/today/today.ts');
   const page=offline.pages[0];const view={...page,data:JSON.parse(JSON.stringify(page.data)),setData(value){Object.assign(this.data,value)}};
-  try{view.onLoad();assert.equal(view.data.courses.length,1);assert.equal(view.data.courses[0].time,'08:00–09:40');assert.equal(view.data.hasToday,true);assert.equal(view.onShow(),undefined);assert.equal(offline.requests.length,0);}finally{view.onHide();}
+  try{view.onLoad();assert.equal(view.data.courses.length+view.data.finished.length,1);assert.equal([...view.data.courses,...view.data.finished][0].time,'08:00–09:40');assert.equal(view.data.hasToday,true);assert.equal(view.onShow(),undefined);assert.equal(offline.requests.length,0);}finally{view.onHide();}
   const boundary={...localCache,sessions:[{...localCache.sessions[0],date:'2026-11-02'},{...localCache.sessions[0],id:'b',name:'次日课程',date:'2026-11-03'},{...localCache.sessions[0],id:'c',name:'按周课程',date:'',week:9,day:2}]};
   assert.equal(local.campusDate(new Date('2026-11-02T15:59:59Z')),'2026-11-02');
   assert.equal(local.campusDate(new Date('2026-11-02T16:00:00Z')),'2026-11-03');
@@ -523,7 +532,8 @@ async function run(){
   }
   assert.ok(campusSource.includes('https://ecard.v.zzu.edu.cn/'),'official school portal must be present');
   require('./public-demo.cjs')(ts);
-  return 'PASS: prepared school-order adapter (mock only), configured amount validation, transaction header, timeout/no automatic duplicate submission, no credential persistence; read-only recharge config, channel parsing and personal field exclusion; electricity redirect ticket, token coalescing, dynamic location, zero/invalid readings, concurrent meter persistence, local deduplication and logout race; offline instant home with hanging auth/no network, midnight/date-only/week matching, history and account isolation, corrupt storage and failed sync preservation; encrypted session restart/expiry/logout/401/unsupported storage, school course times, explicit makeup/retake markers,  RSA round-trip, MFA state, SMS retry, cancellation, no credential persistence, course normalization, date-only makeup classes, logout, RNG failure, authoritative eCard balance, explicit zero, ambiguous portal array rejection/invalid amounts, room query contract, clock formatting, no forbidden UA, grade endpoint/header, zero/unpublished/text grades, envelope errors, incomplete pagination; existing official guide remains read-only';
+  require('./sharing.cjs')(ts);
+  return 'PASS: current/next course boundaries and future/makeup/unknown times, cached offline first render; formal recharge cancel/confirm/duplicate/account-race/return lookup; DNS/TLS/redirect classification and eCard-only 401 renewal with no financial retry; prepared school-order adapter (mock only), configured amount validation, transaction header, timeout/no automatic duplicate submission, no credential persistence; read-only recharge config, channel parsing and personal field exclusion; electricity redirect ticket, token coalescing, dynamic location, zero/invalid readings, concurrent meter persistence, local deduplication and logout race; offline instant home with hanging auth/no network, midnight/date-only/week matching, history and account isolation, corrupt storage and failed sync preservation; encrypted session restart/expiry/logout/401/unsupported storage, school course times, explicit makeup/retake markers,  RSA round-trip, MFA state, SMS retry, cancellation, no credential persistence, course normalization, date-only makeup classes, logout, RNG failure, authoritative eCard balance, explicit zero, ambiguous portal array rejection/invalid amounts, room query contract, clock formatting, no forbidden UA, grade endpoint/header, zero/unpublished/text grades, envelope errors, incomplete pagination; existing official guide remains read-only';
 }
 module.exports=run();
 

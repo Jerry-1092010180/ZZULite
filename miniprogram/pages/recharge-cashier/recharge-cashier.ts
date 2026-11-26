@@ -1,6 +1,9 @@
+import { shareEntry, enablePageSharing } from '../../services/page-share';
 import { knownSchoolCashierMethods, pendingSchoolOrder, schoolCashierPreviewUrl } from '../../services/card-order';
 
 Page({
+    onShow() { enablePageSharing(false); },
+    ...shareEntry(),
     data: { url: '', message: '', methods: [] as string[], amount: '', canCopy: false },
     onLoad() {
         const order = pendingSchoolOrder();

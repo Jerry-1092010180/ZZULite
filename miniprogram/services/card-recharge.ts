@@ -1,6 +1,5 @@
 import { identity } from './auth';
-import { ecardToken } from './electricity';
-import { request } from './network';
+import { ecardRead } from './electricity';
 import { parseBalance } from './card-balance';
 
 export interface RechargeCapabilities {
@@ -29,8 +28,7 @@ export function parseRechargeConfig(value: unknown): RechargeCapabilities {
 export async function queryRechargeCapabilities(): Promise<RechargeCapabilities> {
     const owner = identity();
     if (!owner) throw new Error('请先登录学校账号');
-    const access = await ecardToken();
-    const result = await request<{ success: boolean; resultData?: unknown }>('https://ecard.v.zzu.edu.cn/server/recharge/config', 'POST', {}, { Authorization: access });
+    const result = await ecardRead<{ success: boolean; resultData?: unknown }>('/server/recharge/config', {});
     if (identity() !== owner) throw new Error('账号已变化，请重新检测');
     if (!result || result.success !== true) throw new Error('学校未提供可用的充值配置');
     return parseRechargeConfig(result.resultData);

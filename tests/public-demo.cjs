@@ -7,12 +7,19 @@ module.exports = function checkDemo(ts) {
   const root = path.resolve(__dirname, '..');
   let page; const navigation = [];
   const wx = new Proxy({}, {get(_, key) {
+    if (key === 'showShareMenu') return () => {};
     if (['navigateTo','redirectTo','switchTab'].includes(key)) return v => navigation.push(v.url);
     throw Error('Demo accessed forbidden wx API: '+String(key));
   }});
   const filename = path.join(root,'miniprogram/pages/demo/demo.ts');
   const code = ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-  vm.runInNewContext(code,{wx,Page:v=>page=v,exports:{},require:()=>{throw Error('Demo imported external service')}});
+  const sharing = {};
+  const sharingSource = fs.readFileSync(path.join(root,'miniprogram/services/page-share.ts'),'utf8');
+  vm.runInNewContext(ts.transpileModule(sharingSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{wx,exports:sharing});
+  vm.runInNewContext(code,{wx,Page:v=>page=v,exports:{},require:id=>{
+    if(id==='../../services/page-share') return sharing;
+    throw Error('Demo imported external service');
+  }});
   const view = {...page,data:JSON.parse(JSON.stringify(page.data)),setData(v){Object.assign(this.data,v)}};
   for(let index=0; index<5; index++) {view.chooseSection({currentTarget:{dataset:{index}}});assert.equal(view.data.section,index);}
   view.chooseSection({currentTarget:{dataset:{index:9}}});assert.equal(view.data.section,4);

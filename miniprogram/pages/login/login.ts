@@ -1,6 +1,10 @@
+import { shareEntry, enablePageSharing } from '../../services/page-share';
 import * as auth from '../../services/auth';
 Page({
+    onShow() { enablePageSharing(false); },
+    ...shareEntry(),
     demo() { wx.navigateTo({ url: '/pages/demo/demo' }); },
+    networkHelp() { wx.navigateTo({ url: '/pages/diagnostics/diagnostics' }); },
     data: { account: '', password: '', code: '', sms: false, busy: false, error: '', cooldown: 0 },
     _timer: 0,
     input(e: WechatMiniprogram.Input) {

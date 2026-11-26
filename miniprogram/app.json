@@ -10,11 +10,15 @@
     "pages/electricity/electricity",
     "pages/recharge-test/recharge-test",
     "pages/recharge-cashier/recharge-cashier",
-    "pages/demo/demo"
+    "pages/demo/demo",
+    "pages/card-recharge/card-recharge",
+    "pages/classrooms/classrooms",
+    "pages/electricity-recharge/electricity-recharge",
+    "pages/author-support/author-support"
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "郑大轻享",
+    "navigationBarTitleText": "郑大校园助手",
     "navigationBarBackgroundColor": "#f2f2f7",
     "backgroundColor": "#f2f2f7"
   },

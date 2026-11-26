@@ -1,1 +1,1 @@
-{"usingComponents":{},"navigationBarTitleText":"宿舍电量"}
+{"usingComponents":{"energy-chart":"/components/energy-chart/energy-chart"},"navigationBarTitleText":"宿舍电量"}

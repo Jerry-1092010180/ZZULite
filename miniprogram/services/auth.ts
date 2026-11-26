@@ -1,4 +1,5 @@
 import { SavedSession, readSession, saveSession, eraseSession } from './session-storage';
+import { clearEnergyHistory } from './energy-history';
 // Protocol adapted from ZZUPocket (MIT), see vendor/ZZUPocket-LICENSE.txt.
 import { request, randomBytes, query, onUnauthorized } from './network';
 const BASE = 'https://cas.s.zzu.edu.cn';
@@ -64,6 +65,7 @@ let flow: {
 } | null = null;
 let busy = false;
 let generation = 0;
+export function sessionRevision(): number { return generation; }
 function checked<T>(env: Envelope<T>, label: string): T {
     if (!env || env.code !== 0 || !env.data)
         throw new Error(`${label}未通过，请检查账号、密码或验证码后重试`);
@@ -93,7 +95,7 @@ export function token(): string {
     return session.token;
 }
 export function cancelLogin(): void { flow = null; generation++; }
-export function logout(): void { invalidateSession(); wx.removeStorageSync('zzu.schedule'); wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.electricity'); }
+export function logout(): void { invalidateSession(); wx.removeStorageSync('zzu.schedule'); wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.electricity'); clearEnergyHistory(); }
 async function deviceId(): Promise<string> {
     const cached = wx.getStorageSync('zzu.device');
     if (typeof cached === 'string' && /^[a-f0-9]{32}$/.test(cached))
@@ -194,6 +196,7 @@ async function completeLogin(): Promise<void> {
     if ((cache && cache.account !== current.account) || (active && active.account !== current.account) || (energy && energy.account !== current.account)) {
         wx.removeStorageSync('zzu.schedule');
         wx.removeStorageSync('zzu.schedule.active'); wx.removeStorageSync('zzu.electricity');
+        clearEnergyHistory();
     }
     if (flow !== current)
         throw new Error('登录已取消');
